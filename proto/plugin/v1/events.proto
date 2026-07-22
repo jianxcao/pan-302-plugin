@@ -24,6 +24,7 @@ message DriverEventInfo {
   string name = 2;
   string type = 3;
   string type_group = 4;
+  string space_id = 5;
 }
 
 message StrmEventInfo {

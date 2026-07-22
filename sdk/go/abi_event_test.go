@@ -6,6 +6,7 @@ import (
 	pb "github.com/jianxcao/pan-302-plugin/gen/go/plugin/v1"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func TestDecodeEventPayload(t *testing.T) {
@@ -34,4 +35,18 @@ func TestDecodeEventPayloadRejectsUnknownEvent(t *testing.T) {
 	require.NoError(t, err)
 	_, err = decodeEventPayload(payload)
 	require.ErrorContains(t, err, "unsupported event")
+}
+
+func TestDriverEventInfoSpaceIDKeepsExistingWireFields(t *testing.T) {
+	driver := &pb.DriverEventInfo{
+		Id: "driver-1", Name: "cookie", Type: "115", TypeGroup: "115", SpaceId: "main",
+	}
+	payload, err := proto.Marshal(driver)
+	require.NoError(t, err)
+	var decoded pb.DriverEventInfo
+	require.NoError(t, proto.Unmarshal(payload, &decoded))
+	require.Equal(t, "driver-1", decoded.Id)
+	require.Equal(t, "115", decoded.TypeGroup)
+	require.Equal(t, "main", decoded.SpaceId)
+	require.Equal(t, protoreflect.FieldNumber(5), decoded.ProtoReflect().Descriptor().Fields().ByName("space_id").Number())
 }
