@@ -18,6 +18,7 @@ message DriverInfo {
   string type_group = 4;
   string health = 5;
   repeated string capabilities = 6;
+  string space_id = 7;
 }
 
 message DriverReadRequest {
