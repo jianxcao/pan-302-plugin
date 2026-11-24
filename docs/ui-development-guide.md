@@ -29,7 +29,8 @@ pan-302 允许插件提供自定义的前端设置/控制面板，显示在宿�
 3. **宿主注入的 Runtime 资源**：
    宿主在调用插件的 `mount(container, props)` 时，会通过 `props` 传入以下核心对象：
    - `configApi`：插件配置接口的后端 URL（支持 GET/PUT 请求，GET 读取配置，PUT 保存配置，内部已自动处理跨域和 Basic 鉴权）。
-   - `runtime`：宿主注入的前端运行状态。
+   - `runtime`：宿主注入的前端运行状态与本插件受限请求客户端。
+     - `runtime.request(urlOrPath, options?)`：仅允许访问本插件配置接口（`configApi`）和本插件网关（`apiBase`）的请求方法，自动复用宿主的登录态（Basic / Bearer / 免密会话）与响应解包。
      - `runtime.theme`：Naive UI 的响应式暗黑主题（`naive.darkTheme` 或 `null`）。
      - `runtime.themeOverrides`：宿主自定义的主题色调覆盖配置。
      - `runtime.locale` / `runtime.dateLocale`：宿主自带的中文化 Naive UI 语言包。

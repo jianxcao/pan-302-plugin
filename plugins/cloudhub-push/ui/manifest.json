@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "name": "cloudhub-push-settings",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "protocol": "pan302-plugin-ui/v1",
   "mode": "trusted-esm",
-  "entry": "out/index-Dl8uzvlS.js",
-  "style": "out/style-D-RnetMA.css",
+  "entry": "out/index-vPtgez_7.js",
+  "style": "out/style-D7iGcXWW.css",
   "exportName": "default"
 }

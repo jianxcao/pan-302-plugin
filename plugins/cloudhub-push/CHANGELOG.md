@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- 配置页请求统一委托给宿主 `runtime.request`，兼容会话级 Basic、Bearer API Token 与免密匿名登录模式。
+
 ## 1.2.1
 
 - 目录删除由宿主展开为文件级 `strm.deleted`；无 SHA1 的删除事件改为 DEBUG 跳过，避免正常空目录删除产生告警。

@@ -9,17 +9,24 @@ function requireRuntime(props) {
   return runtime
 }
 
-function authHeaders() {
-  const credentials = localStorage.getItem('pan302_auth')
+function legacyAuthHeaders() {
+  const token = localStorage.getItem('pan302_token') ?? sessionStorage.getItem('pan302_token')
+  if (token) {
+    return { Authorization: `Bearer ${token}` }
+  }
+  const credentials = localStorage.getItem('pan302_auth') ?? sessionStorage.getItem('pan302_auth')
   return credentials ? { Authorization: `Basic ${credentials}` } : {}
 }
 
 async function request(url, options = {}) {
+  if (typeof currentProps.runtime?.request === 'function') {
+    return currentProps.runtime.request(url, options)
+  }
   const response = await fetch(url, {
     ...options,
     headers: {
       'content-type': 'application/json',
-      ...authHeaders(),
+      ...legacyAuthHeaders(),
       ...(options.headers || {}),
     },
   })

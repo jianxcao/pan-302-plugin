@@ -107,15 +107,23 @@ const loading = ref(false)
 const status = ref('')
 const statusType = ref<'info' | 'success' | 'error'>('info')
 
-function authHeaders(): string {
-  const credentials = localStorage.getItem('pan302_auth')
+function legacyAuthHeader(): string {
+  const token = localStorage.getItem('pan302_token') ?? sessionStorage.getItem('pan302_token')
+  if (token) {
+    return `Bearer ${token}`
+  }
+  const credentials = localStorage.getItem('pan302_auth') ?? sessionStorage.getItem('pan302_auth')
   return credentials ? `Basic ${credentials}` : ''
 }
 
 async function request(url: string, options: RequestInit = {}) {
+  if (typeof props.runtime?.request === 'function') {
+    return props.runtime.request(url, options)
+  }
+
   const headers = new Headers(options.headers)
   headers.set('content-type', 'application/json')
-  const auth = authHeaders()
+  const auth = legacyAuthHeader()
   if (auth) {
     headers.set('Authorization', auth)
   }

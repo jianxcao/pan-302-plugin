@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "cloudhub-push",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "displayName": "CloudHub 资源推送",
   "description": "通过 STRM 创建/删除事件或可选的媒体库新增事件，将网盘资源信息同步到 CloudHub",
   "author": "media302",
