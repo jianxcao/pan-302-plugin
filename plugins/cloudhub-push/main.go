@@ -18,8 +18,15 @@ type PluginConfig struct {
 	PublicBaseURL      string   `json:"public_base_url,omitempty"`
 	BatchSize          int      `json:"batch_size,omitempty"`
 	IncludePaths       []string `json:"include_paths,omitempty"`
+	ResolutionFilter   string   `json:"resolution_filter,omitempty"`
 	UseMediaAddedEvent bool     `json:"use_media_added_event,omitempty"`
 }
+
+const (
+	resolutionFilterAll   = "all"
+	resolutionFilter1080p = "1080p"
+	resolutionFilter4K    = "4k"
+)
 
 type cloudHubClient interface {
 	PushInBatches(resources []Resource, batchSize int) (*PushResponse, error)
@@ -93,6 +100,12 @@ func handleResourceReadyEvent(event *pb.ResourceReadyEvent) error {
 	if err != nil || !ok {
 		return err
 	}
+	client := NewClient(config.BaseURL, config.NodeID, config.APIKey)
+	client.PublicBaseURL = config.PublicBaseURL
+	return handleResourceReadyWithConfig(event, config, client)
+}
+
+func handleResourceReadyWithConfig(event *pb.ResourceReadyEvent, config PluginConfig, client cloudHubClient) error {
 	if !shouldHandleResourceReady(event.Source, config.UseMediaAddedEvent) {
 		sdk.Logger.Debug("CloudHub 按插件来源开关跳过 Resource Ready 事件", map[string]string{
 			"eventId": event.EventId, "source": event.Source,
@@ -111,14 +124,77 @@ func handleResourceReadyEvent(event *pb.ResourceReadyEvent) error {
 	if !includePathMatched(config, cloudPath, event.EventId) {
 		return nil
 	}
-	client := NewClient(config.BaseURL, config.NodeID, config.APIKey)
-	client.PublicBaseURL = config.PublicBaseURL
 	resource := resourceFromReadyEvent(event, config)
 	if resource.SHA1 == "" {
 		sdk.Logger.Warn("资源就绪事件缺少 SHA1，已跳过", map[string]string{"eventId": event.EventId})
 		return nil
 	}
+	if !shouldPushByResolution(resource, config) {
+		resolution := resolutionBucket(resource)
+		if resolution == "" {
+			resolution = "unknown"
+		}
+		sdk.Logger.Info("CloudHub 分辨率过滤跳过资源推送", map[string]string{
+			"eventId":    event.EventId,
+			"path":       cloudPath,
+			"resolution": resolution,
+			"filter":     normalizeResolutionFilter(config.ResolutionFilter),
+		})
+		return nil
+	}
 	return pushResource(client, resource, config, event.EventId)
+}
+
+func normalizeResolutionFilter(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", resolutionFilterAll:
+		return resolutionFilterAll
+	case resolutionFilter1080p, "1080", "fhd":
+		return resolutionFilter1080p
+	case resolutionFilter4K, "2160p", "uhd":
+		return resolutionFilter4K
+	default:
+		return resolutionFilterAll
+	}
+}
+
+func shouldPushByResolution(resource Resource, config PluginConfig) bool {
+	filter := normalizeResolutionFilter(config.ResolutionFilter)
+	if filter == resolutionFilterAll {
+		return true
+	}
+	return resolutionBucket(resource) == filter
+}
+
+func resolutionBucket(resource Resource) string {
+	// 媒体服务器返回的真实宽高优先于文件名中的分辨率文本。
+	if resource.VideoWidth > 0 || resource.VideoHeight > 0 {
+		switch {
+		case resource.VideoWidth >= 3800 || resource.VideoHeight >= 2160:
+			return resolutionFilter4K
+		case resource.VideoWidth >= 2560 || resource.VideoHeight >= 1440:
+			return "1440p"
+		case resource.VideoWidth >= 1920 || resource.VideoHeight >= 1080:
+			return resolutionFilter1080p
+		case resource.VideoWidth >= 1280 || resource.VideoHeight >= 720:
+			return "720p"
+		default:
+			return ""
+		}
+	}
+	quality := strings.ToLower(resource.Quality + " " + resource.VideoResolution)
+	switch {
+	case containsAny(quality, "2160p", "4k", "uhd", "3840x2160"):
+		return resolutionFilter4K
+	case containsAny(quality, "1440p", "2k", "2560x1440"):
+		return "1440p"
+	case containsAny(quality, "1080p", "fhd", "1920x1080"):
+		return resolutionFilter1080p
+	case containsAny(quality, "720p", "1280x720"):
+		return "720p"
+	default:
+		return ""
+	}
 }
 
 func shouldHandleResourceReady(source string, useMediaAddedEvent bool) bool {
@@ -184,6 +260,7 @@ func parsePluginConfig(value interface{ MarshalJSON() ([]byte, error) }) (Plugin
 	config.BaseURL = strings.TrimSpace(config.BaseURL)
 	config.NodeID = strings.TrimSpace(config.NodeID)
 	config.APIKey = strings.TrimSpace(config.APIKey)
+	config.ResolutionFilter = normalizeResolutionFilter(config.ResolutionFilter)
 	if config.BaseURL == "" || config.NodeID == "" || config.APIKey == "" {
 		sdk.Logger.Warn("请先配置 CloudHub API URL、Node ID 和 API Key", nil)
 		return config, false, nil

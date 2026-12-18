@@ -54,6 +54,14 @@
           <NDynamicInput v-model:value="config.include_paths" placeholder="例如 /电影" />
         </NFormItem>
 
+        <NFormItem
+          label="分辨率过滤"
+          path="resolution_filter"
+          feedback="选择只推送指定分辨率的资源；选择“全部上传”保持当前行为，删除事件不受此配置影响。"
+        >
+          <NSelect v-model:value="config.resolution_filter" :options="resolutionOptions" />
+        </NFormItem>
+
         <NFormItem label="使用媒体库新增事件" path="use_media_added_event">
           <NSwitch v-model:value="config.use_media_added_event" />
           <template #feedback>
@@ -82,6 +90,7 @@ import {
   NSpace,
   NButton,
   NDynamicInput,
+  NSelect,
   NSwitch,
 } from 'naive-ui'
 
@@ -100,8 +109,15 @@ const config = ref({
   public_base_url: '',
   batch_size: 500,
   include_paths: [] as string[],
+  resolution_filter: 'all',
   use_media_added_event: false,
 })
+
+const resolutionOptions = [
+  { label: '全部上传', value: 'all' },
+  { label: '仅 1080p', value: '1080p' },
+  { label: '仅 4K', value: '4k' },
+]
 
 const loading = ref(false)
 const status = ref('')
@@ -146,6 +162,9 @@ async function loadConfig() {
     const data = await request(props.configApi)
     if (data) {
       config.value = { ...config.value, ...data }
+      if (!config.value.resolution_filter) {
+        config.value.resolution_filter = 'all'
+      }
     }
   } catch (error: any) {
     status.value = error.message || String(error)

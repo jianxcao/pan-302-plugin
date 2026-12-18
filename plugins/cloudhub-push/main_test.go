@@ -9,9 +9,11 @@ import (
 
 type recordingCloudHubClient struct {
 	deletedSHA1s []string
+	pushed       []Resource
 }
 
-func (c *recordingCloudHubClient) PushInBatches([]Resource, int) (*PushResponse, error) {
+func (c *recordingCloudHubClient) PushInBatches(resources []Resource, _ int) (*PushResponse, error) {
+	c.pushed = append(c.pushed, resources...)
 	return &PushResponse{State: true}, nil
 }
 
@@ -120,6 +122,157 @@ func containsJSONField(payload []byte, field string) bool {
 	}
 	_, ok := value[field]
 	return ok
+}
+
+func TestNormalizeResolutionFilter(t *testing.T) {
+	tests := map[string]string{
+		"":        resolutionFilterAll,
+		"all":     resolutionFilterAll,
+		"ALL":     resolutionFilterAll,
+		"1080p":   resolutionFilter1080p,
+		"1080":    resolutionFilter1080p,
+		"FHD":     resolutionFilter1080p,
+		"4k":      resolutionFilter4K,
+		"2160p":   resolutionFilter4K,
+		"UHD":     resolutionFilter4K,
+		"unknown": resolutionFilterAll,
+	}
+	for input, expected := range tests {
+		assertEqual(t, expected, normalizeResolutionFilter(input))
+	}
+}
+
+func TestShouldPushByResolution(t *testing.T) {
+	tests := []struct {
+		name     string
+		filter   string
+		resource Resource
+		expected bool
+	}{
+		{
+			name:     "all allows 4k",
+			filter:   resolutionFilterAll,
+			resource: Resource{VideoWidth: 3840, VideoHeight: 2160},
+			expected: true,
+		},
+		{
+			name:     "all allows unknown",
+			filter:   "",
+			resource: Resource{},
+			expected: true,
+		},
+		{
+			name:     "1080p allows 1080p dimensions",
+			filter:   resolutionFilter1080p,
+			resource: Resource{VideoWidth: 1920, VideoHeight: 1080},
+			expected: true,
+		},
+		{
+			name:     "1080p allows 1080p quality",
+			filter:   resolutionFilter1080p,
+			resource: Resource{Quality: "1080p HDR"},
+			expected: true,
+		},
+		{
+			name:     "1080p rejects 4k dimensions",
+			filter:   resolutionFilter1080p,
+			resource: Resource{VideoWidth: 3840, VideoHeight: 2160},
+			expected: false,
+		},
+		{
+			name:     "1080p rejects 1440p",
+			filter:   resolutionFilter1080p,
+			resource: Resource{VideoWidth: 2560, VideoHeight: 1440},
+			expected: false,
+		},
+		{
+			name:     "1080p rejects unknown",
+			filter:   resolutionFilter1080p,
+			resource: Resource{},
+			expected: false,
+		},
+		{
+			name:     "4k allows dimensions",
+			filter:   resolutionFilter4K,
+			resource: Resource{VideoWidth: 3840, VideoHeight: 2160},
+			expected: true,
+		},
+		{
+			name:     "4k allows quality",
+			filter:   resolutionFilter4K,
+			resource: Resource{Quality: "4K HDR"},
+			expected: true,
+		},
+		{
+			name:     "4k rejects 1080p",
+			filter:   resolutionFilter4K,
+			resource: Resource{VideoWidth: 1920, VideoHeight: 1080},
+			expected: false,
+		},
+		{
+			name:     "dimensions override filename quality",
+			filter:   resolutionFilter4K,
+			resource: Resource{VideoWidth: 3840, VideoHeight: 2160, Quality: "1080p"},
+			expected: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertEqual(t, tt.expected, shouldPushByResolution(tt.resource, PluginConfig{ResolutionFilter: tt.filter}))
+		})
+	}
+}
+
+func TestHandleResourceReadyResolutionFilter(t *testing.T) {
+	event := &pb.ResourceReadyEvent{
+		EventId: "resource-1",
+		Event:   "strm.created",
+		Source:  "strm",
+		File: &pb.FileSnapshot{
+			Id:     "file-1",
+			Name:   "movie.4k.mkv",
+			Path:   "/test/movie.4k.mkv",
+			Size:   100,
+			Hashes: map[string]string{"sha1": "abc"},
+		},
+		Media: &pb.MediaItemInfo{Width: 3840, Height: 2160},
+	}
+
+	skipClient := &recordingCloudHubClient{}
+	err := handleResourceReadyWithConfig(
+		event,
+		PluginConfig{NodeID: "node", ResolutionFilter: resolutionFilter1080p},
+		skipClient,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, 0, len(skipClient.pushed))
+
+	pushClient := &recordingCloudHubClient{}
+	err = handleResourceReadyWithConfig(
+		event,
+		PluginConfig{NodeID: "node", ResolutionFilter: resolutionFilter4K},
+		pushClient,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, 1, len(pushClient.pushed))
+}
+
+func TestParsePluginConfigNormalizesResolutionFilter(t *testing.T) {
+	cfg, ok, err := parsePluginConfig(json.RawMessage(`{
+		"base_url": "https://cloudhub.example.com",
+		"node_id": "node",
+		"api_key": "key",
+		"resolution_filter": "4K"
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, true, ok)
+	assertEqual(t, resolutionFilter4K, cfg.ResolutionFilter)
 }
 
 func TestMatchPath(t *testing.T) {

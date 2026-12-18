@@ -34,6 +34,17 @@
       "title": "包含路径",
       "description": "只有包含在这个数组内的路径才会通知 CloudHub，留空则通知所有路径"
     },
+    "resolution_filter": {
+      "type": "string",
+      "title": "分辨率过滤",
+      "description": "选择只推送指定分辨率的资源，all 表示全部上传",
+      "enum": [
+        "all",
+        "1080p",
+        "4k"
+      ],
+      "default": "all"
+    },
     "use_media_added_event": {
       "type": "boolean",
       "title": "使用媒体库新增事件",

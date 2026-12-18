@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- 新增分辨率过滤配置，支持全部上传、仅 1080p 或仅 4K。
+
 ## 1.2.2
 
 - 配置页请求统一委托给宿主 `runtime.request`，兼容会话级 Basic、Bearer API Token 与免密匿名登录模式。
